@@ -14,3 +14,4 @@ pass_threshold: 0.5      # judge metrics; revisit only with calibration evidence
 gate:
   max_drop_pct_points: 5
   max_p95_latency_rise_pct: 25
+app_url: http://localhost:8000
