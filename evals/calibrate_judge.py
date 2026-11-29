@@ -1,0 +1,91 @@
+"""Judge calibration (FR-9, SPEC §6): Faithfulness on 60 RAGBench triples vs `adherence_score` labels.
+Positive class = hallucinated. Writes results/calibration.json. `QUICK=1` -> every 6th row."""
+import hashlib
+import json
+import os
+import pathlib
+import re
+import sys
+
+import yaml
+from deepeval.metrics import FaithfulnessMetric
+from deepeval.models import OllamaModel
+from deepeval.test_case import LLMTestCase
+from dotenv import load_dotenv
+
+load_dotenv()
+ROOT = pathlib.Path(__file__).parents[1]
+sys.path.insert(0, str(ROOT))  # so `from app import llm` works when run as a script
+CFG = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+
+
+def confusion(pairs, t):
+    """pairs: (label_hallucinated, score). Returns metrics for 'score < t => hallucinated'."""
+    tp = sum(l and s < t for l, s in pairs)
+    fp = sum((not l) and s < t for l, s in pairs)
+    fn = sum(l and s >= t for l, s in pairs)
+    tn = sum((not l) and s >= t for l, s in pairs)
+    return {"threshold": t, "tp": tp, "fp": fp, "fn": fn, "tn": tn, "n": len(pairs),
+            "accuracy": round((tp + tn) / len(pairs), 4) if pairs else None,
+            "precision": round(tp / (tp + fp), 4) if tp + fp else None,
+            "recall": round(tp / (tp + fn), 4) if tp + fn else None}
+
+
+DIRECT = ("Context:\n{context}\n\nAnswer:\n{answer}\n\nList every claim in the answer that the context does not support. "
+          'Reply with ONLY JSON: {{"unsupported_claims": ["..."], "verdict": "faithful" or "hallucinated"}}. '
+          "Verdict is hallucinated if any claim is unsupported.")
+
+
+def direct_score(judge_name, row):
+    """METRIC=direct: one-shot verdict prompt instead of DeepEval's claim-by-claim Faithfulness (SPEC §6 step 4). 1.0 faithful, 0.0 hallucinated."""
+    from app import llm  # same fixed temperature/seed as the app
+    prompt = DIRECT.format(context="\n---\n".join(row["context"]), answer=row["reference"])
+    text, _, _ = llm.chat([{"role": "user", "content": prompt}], judge_name)
+    m = re.search(r"\{.*\}", text, re.S)
+    return {"faithful": 1.0, "hallucinated": 0.0}[json.loads(m.group())["verdict"]]  # KeyError/ValueError/AttributeError -> counted as error
+
+
+def main():
+    rows = [json.loads(l) for l in (ROOT / "golden" / "calibration.jsonl").read_text(encoding="utf-8").splitlines()]
+    if os.getenv("QUICK") == "1":
+        rows = rows[::6]
+    judge_name = os.getenv("OLLAMA_JUDGE_MODEL", "qwen2.5:3b")
+    judge = OllamaModel(model=judge_name, temperature=0)
+    t = CFG["pass_threshold"]
+    direct = os.getenv("METRIC") == "direct"
+    scored, errors = [], []
+    for r in rows:
+        tc = LLMTestCase(input=r["input"], actual_output=r["reference"], retrieval_context=r["context"])
+        try:
+            if direct:
+                score = direct_score(judge_name, r)
+            else:
+                m = FaithfulnessMetric(threshold=t, model=judge, include_reason=False, async_mode=True)
+                m.measure(tc)
+                score = m.score
+            scored.append({"id": r["id"], "label_hallucinated": not r["expected"]["adherent"], "score": score})
+        except Exception as e:  # 3B judge JSON failures (R1): counted, excluded from the matrix
+            errors.append({"id": r["id"], "error": repr(e)[:200]})
+        print(f"{len(scored) + len(errors)}/{len(rows)}", end="\r", flush=True)
+    pairs = [(x["label_hallucinated"], x["score"]) for x in scored]
+    out = {"judge_model": judge_name, "metric": "direct" if direct else "deepeval_faithfulness", "n_cases": len(rows), "n_errors": len(errors), "quick": os.getenv("QUICK") == "1",
+           "golden_manifest_sha256": hashlib.sha256((ROOT / "golden" / "manifest.json").read_bytes()).hexdigest(),
+           "at_threshold": confusion(pairs, t),
+           # SPEC §6 step 4 asks for threshold evidence; reported only, config.yaml untouched
+           "threshold_sweep": [confusion(pairs, x) for x in (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)],
+           "errors": errors, "scores": scored}
+    (ROOT / "results").mkdir(exist_ok=True)
+    (ROOT / "results" / ("calibration_direct.json" if direct else "calibration.json")).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
+    c = out["at_threshold"]
+    print(f"\njudge {judge_name} @ {t}: acc {c['accuracy']} prec {c['precision']} rec {c['recall']} n={c['n']} errors={len(errors)}")
+    print(f"confusion (positive = hallucinated): TP {c['tp']} FP {c['fp']} / FN {c['fn']} TN {c['tn']}")
+
+
+def test_confusion():  # self-check: python -m pytest evals/calibrate_judge.py
+    c = confusion([(True, 0.2), (True, 0.8), (False, 0.9), (False, 0.1)], 0.5)
+    assert confusion([], 0.5)["accuracy"] is None
+    assert (c["tp"], c["fn"], c["tn"], c["fp"], c["accuracy"]) == (1, 1, 1, 1, 0.5)
+
+
+if __name__ == "__main__":
+    main()

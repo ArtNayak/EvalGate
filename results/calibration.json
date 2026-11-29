@@ -1,0 +1,400 @@
+{
+  "judge_model": "qwen2.5:3b",
+  "n_cases": 60,
+  "n_errors": 0,
+  "quick": false,
+  "golden_manifest_sha256": "1915e518f9080d689491aedd233c64cde567796b49346008e23eeeccae4f6fc3",
+  "at_threshold": {
+    "threshold": 0.5,
+    "tp": 7,
+    "fp": 10,
+    "fn": 23,
+    "tn": 20,
+    "n": 60,
+    "accuracy": 0.45,
+    "precision": 0.4118,
+    "recall": 0.2333
+  },
+  "threshold_sweep": [
+    {
+      "threshold": 0.3,
+      "tp": 6,
+      "fp": 9,
+      "fn": 24,
+      "tn": 21,
+      "n": 60,
+      "accuracy": 0.45,
+      "precision": 0.4,
+      "recall": 0.2
+    },
+    {
+      "threshold": 0.4,
+      "tp": 6,
+      "fp": 9,
+      "fn": 24,
+      "tn": 21,
+      "n": 60,
+      "accuracy": 0.45,
+      "precision": 0.4,
+      "recall": 0.2
+    },
+    {
+      "threshold": 0.5,
+      "tp": 7,
+      "fp": 10,
+      "fn": 23,
+      "tn": 20,
+      "n": 60,
+      "accuracy": 0.45,
+      "precision": 0.4118,
+      "recall": 0.2333
+    },
+    {
+      "threshold": 0.6,
+      "tp": 11,
+      "fp": 13,
+      "fn": 19,
+      "tn": 17,
+      "n": 60,
+      "accuracy": 0.4667,
+      "precision": 0.4583,
+      "recall": 0.3667
+    },
+    {
+      "threshold": 0.7,
+      "tp": 13,
+      "fp": 17,
+      "fn": 17,
+      "tn": 13,
+      "n": 60,
+      "accuracy": 0.4333,
+      "precision": 0.4333,
+      "recall": 0.4333
+    },
+    {
+      "threshold": 0.8,
+      "tp": 17,
+      "fp": 20,
+      "fn": 13,
+      "tn": 10,
+      "n": 60,
+      "accuracy": 0.45,
+      "precision": 0.4595,
+      "recall": 0.5667
+    },
+    {
+      "threshold": 0.9,
+      "tp": 18,
+      "fp": 22,
+      "fn": 12,
+      "tn": 8,
+      "n": 60,
+      "accuracy": 0.4333,
+      "precision": 0.45,
+      "recall": 0.6
+    }
+  ],
+  "errors": [],
+  "scores": [
+    {
+      "id": "calibration_001",
+      "label_hallucinated": false,
+      "score": 0.8
+    },
+    {
+      "id": "calibration_002",
+      "label_hallucinated": false,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_003",
+      "label_hallucinated": false,
+      "score": 0.5
+    },
+    {
+      "id": "calibration_004",
+      "label_hallucinated": false,
+      "score": 0.8
+    },
+    {
+      "id": "calibration_005",
+      "label_hallucinated": false,
+      "score": 0.16666666666666666
+    },
+    {
+      "id": "calibration_006",
+      "label_hallucinated": false,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_007",
+      "label_hallucinated": false,
+      "score": 0.7142857142857143
+    },
+    {
+      "id": "calibration_008",
+      "label_hallucinated": false,
+      "score": 0.5
+    },
+    {
+      "id": "calibration_009",
+      "label_hallucinated": false,
+      "score": 0.42857142857142855
+    },
+    {
+      "id": "calibration_010",
+      "label_hallucinated": false,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_011",
+      "label_hallucinated": false,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_012",
+      "label_hallucinated": false,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_013",
+      "label_hallucinated": false,
+      "score": 0.6
+    },
+    {
+      "id": "calibration_014",
+      "label_hallucinated": false,
+      "score": 0.75
+    },
+    {
+      "id": "calibration_015",
+      "label_hallucinated": false,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_016",
+      "label_hallucinated": false,
+      "score": 0.2
+    },
+    {
+      "id": "calibration_017",
+      "label_hallucinated": false,
+      "score": 0.75
+    },
+    {
+      "id": "calibration_018",
+      "label_hallucinated": false,
+      "score": 0.6666666666666666
+    },
+    {
+      "id": "calibration_019",
+      "label_hallucinated": false,
+      "score": 0.6
+    },
+    {
+      "id": "calibration_020",
+      "label_hallucinated": false,
+      "score": 0.625
+    },
+    {
+      "id": "calibration_021",
+      "label_hallucinated": false,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_022",
+      "label_hallucinated": false,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_023",
+      "label_hallucinated": false,
+      "score": 0.9
+    },
+    {
+      "id": "calibration_024",
+      "label_hallucinated": false,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_025",
+      "label_hallucinated": false,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_026",
+      "label_hallucinated": false,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_027",
+      "label_hallucinated": false,
+      "score": 0.25
+    },
+    {
+      "id": "calibration_028",
+      "label_hallucinated": false,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_029",
+      "label_hallucinated": false,
+      "score": 0.5
+    },
+    {
+      "id": "calibration_030",
+      "label_hallucinated": false,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_031",
+      "label_hallucinated": true,
+      "score": 0.5
+    },
+    {
+      "id": "calibration_032",
+      "label_hallucinated": true,
+      "score": 0.9
+    },
+    {
+      "id": "calibration_033",
+      "label_hallucinated": true,
+      "score": 0.6666666666666666
+    },
+    {
+      "id": "calibration_034",
+      "label_hallucinated": true,
+      "score": 0.5
+    },
+    {
+      "id": "calibration_035",
+      "label_hallucinated": true,
+      "score": 0.75
+    },
+    {
+      "id": "calibration_036",
+      "label_hallucinated": true,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_037",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_038",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_039",
+      "label_hallucinated": true,
+      "score": 0.8
+    },
+    {
+      "id": "calibration_040",
+      "label_hallucinated": true,
+      "score": 0.7142857142857143
+    },
+    {
+      "id": "calibration_041",
+      "label_hallucinated": true,
+      "score": 0.25
+    },
+    {
+      "id": "calibration_042",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_043",
+      "label_hallucinated": true,
+      "score": 0.4
+    },
+    {
+      "id": "calibration_044",
+      "label_hallucinated": true,
+      "score": 0.5
+    },
+    {
+      "id": "calibration_045",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_046",
+      "label_hallucinated": true,
+      "score": 0.6666666666666666
+    },
+    {
+      "id": "calibration_047",
+      "label_hallucinated": true,
+      "score": 0.75
+    },
+    {
+      "id": "calibration_048",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_049",
+      "label_hallucinated": true,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_050",
+      "label_hallucinated": true,
+      "score": 0.0
+    },
+    {
+      "id": "calibration_051",
+      "label_hallucinated": true,
+      "score": 0.7777777777777778
+    },
+    {
+      "id": "calibration_052",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_053",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_054",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_055",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_056",
+      "label_hallucinated": true,
+      "score": 0.5
+    },
+    {
+      "id": "calibration_057",
+      "label_hallucinated": true,
+      "score": 1.0
+    },
+    {
+      "id": "calibration_058",
+      "label_hallucinated": true,
+      "score": 0.25
+    },
+    {
+      "id": "calibration_059",
+      "label_hallucinated": true,
+      "score": 0.25
+    },
+    {
+      "id": "calibration_060",
+      "label_hallucinated": true,
+      "score": 1.0
+    }
+  ]
+}

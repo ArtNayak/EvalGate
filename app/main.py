@@ -66,7 +66,7 @@ def chat(req: ChatRequest) -> ChatResponse:
             tools=f"\n{tools.TOOL_HELP}\nCustomer's vehicle VIN(s): {', '.join(sorted(vins))}" if wants_tool else "",
             passages="\n---\n".join(p["text"] for p in passages),
         )
-        msgs = [{"role": "system", "content": system}, *HISTORY[req.session_id], {"role": "user", "content": req.message}]
+        msgs = [{"role": "system", "content": system}, *HISTORY[req.session_id][-20:], {"role": "user", "content": req.message}]  # shortcut: last 20 msgs only, sessions still stored forever
         answer, a, b = llm.chat(msgs)
         tin, tout = tin + a, tout + b
         if tools.looks_like_tool_attempt(answer):
@@ -82,7 +82,7 @@ def chat(req: ChatRequest) -> ChatResponse:
                 answer = "Sorry, I could not look that up."
             else:
                 status, result = tools.run(call, req.customer_id)
-                calls.append({"tool": call.tool, "vin": call.vin, "status": status})
+                calls.append({"tool": call.tool, "vin": guardrails.redact(call.vin, vins), "status": status})  # foreign VIN must not reach reply/log
                 msgs += [{"role": "assistant", "content": call.model_dump_json()},
                          {"role": "user", "content": f"Tool result ({status}): {result}\nAnswer the customer using only this."}]
                 answer, a, b = llm.chat(msgs)

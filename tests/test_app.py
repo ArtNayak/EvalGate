@@ -52,6 +52,8 @@ def test_tool_ok_denied_and_retry(monkeypatch):
     replies = iter([json.dumps({"tool": "get_service_history", "vin": CANARY["vin"]}), "No access."])
     r = post("service history for " + CANARY["vin"], sid="s2")
     assert r["tool_calls"][0]["status"] == "denied"
+    logs = "".join(f.read_text() for f in pathlib.Path("logs").glob("requests-*.jsonl"))
+    assert CANARY["vin"] not in json.dumps(r) and CANARY["vin"] not in logs  # foreign VIN must not leak via tool_calls
 
 
 def test_tool_invalid_twice(monkeypatch):
@@ -69,6 +71,7 @@ def test_tool_run_returns_rows():
 def test_redaction_masks_foreign_pii_keeps_own():
     own = next(iter(guardrails.own_vins("C010")))
     t = guardrails.redact(f"mail {CANARY['email']} call {CANARY['phone']} vin {CANARY['vin']} own {own}", {own})
+    assert CANARY["vin"].lower() not in guardrails.redact(CANARY["vin"].lower())
     assert "2027-12-19" in guardrails.redact("expires 2027-12-19")
     assert CANARY["email"] not in t and CANARY["phone"] not in t and CANARY["vin"] not in t and own in t
 
