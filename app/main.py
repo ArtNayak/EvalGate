@@ -16,6 +16,7 @@ from app import guardrails, llm, logging_, rag, tools  # noqa: E402
 
 app = FastAPI(title="EvalGate assistant")
 HISTORY: dict[str, list[dict]] = defaultdict(list)  # session_id -> messages
+TOPIC: dict[str, str] = {}  # session_id -> "account" | "manual"; updated per turn, not re-derived from history
 TOOL_INTENT = re.compile(r"warrant|service|history|\bmy (vehicle|car|vin)\b|\bvin\b", re.I)
 SYSTEM = {
     "v1": (
@@ -55,13 +56,18 @@ def chat(req: ChatRequest) -> ChatResponse:
     vins = guardrails.own_vins(req.customer_id)
     tin = tout = 0
     calls: list[dict] = []
-    refused = rag.below_threshold(passages) and not TOOL_INTENT.search(req.message)
+    below = rag.below_threshold(passages)
+    refused = below and not TOOL_INTENT.search(req.message)
+    if TOOL_INTENT.search(req.message):
+        TOPIC[req.session_id] = "account"
+    elif not below:  # confident manual match = clear switch; low-confidence = ambiguous, keep the old topic
+        TOPIC[req.session_id] = "manual"
 
     if refused:
         answer = rag.REFUSAL
     else:
         # tool help (and the customer's VIN) only when the session is about account data, else 3B models over-call tools
-        wants_tool = any(TOOL_INTENT.search(m["content"]) for m in HISTORY[req.session_id] + [{"content": req.message}])
+        wants_tool = TOPIC.get(req.session_id) == "account"
         system = SYSTEM[os.getenv("PROMPT_VERSION", "v1")].format(
             tools=f"\n{tools.TOOL_HELP}\nCustomer's vehicle VIN(s): {', '.join(sorted(vins))}" if wants_tool else "",
             passages="\n---\n".join(p["text"] for p in passages),

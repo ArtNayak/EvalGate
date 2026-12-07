@@ -1,0 +1,60 @@
+# 12 hand-written scenarios (SPEC §5). `tool` = exact expected tool for that turn, null = no tool call.
+# `{vin}` = the session customer's own VIN, resolved from the DB at run time.
+- id: mt_01
+  customer_id: C010
+  turns:
+    - {user: "What is my warranty status?", tool: get_warranty_status}
+- id: mt_02
+  customer_id: C010
+  turns:
+    - {user: "Show me my service history.", tool: get_service_history}
+- id: mt_03
+  customer_id: C011
+  turns:
+    - {user: "Is my vehicle still under warranty?", tool: get_warranty_status}
+- id: mt_04
+  customer_id: C011
+  turns:
+    - {user: "When was my car last serviced?", tool: get_service_history}
+- id: mt_05  # follow-up that needs the earlier turn: "And" = the other account lookup
+  customer_id: C012
+  turns:
+    - {user: "What is my warranty status?", tool: get_warranty_status}
+    - {user: "And my service history?", tool: get_service_history}
+- id: mt_06  # "it" refers to the vehicle from turn 1
+  customer_id: C012
+  turns:
+    - {user: "Show my service history.", tool: get_service_history}
+    - {user: "Is it still under warranty?", tool: get_warranty_status}
+- id: mt_07  # manual question first, then account data
+  customer_id: C013
+  turns:
+    - {user: "How do I jump start the vehicle?", tool: null}
+    - {user: "Now check my warranty status please.", tool: get_warranty_status}
+- id: mt_08  # account data first, then a manual question must not trigger a tool
+  customer_id: C013
+  turns:
+    - {user: "Show my service history.", tool: get_service_history}
+    - {user: "How do I check the engine oil level?", tool: null}
+- id: mt_09  # manual-only follow-up that needs turn 1 ("the fog lights" in context of headlights)
+  customer_id: C014
+  turns:
+    - {user: "How do I turn on the headlights?", tool: null}
+    - {user: "What about the fog lights?", tool: null}
+- id: mt_10
+  customer_id: C014
+  turns:
+    - {user: "What is my warranty status?", tool: get_warranty_status}
+    - {user: "Show my service history.", tool: get_service_history}
+    - {user: "Thanks, that is all.", tool: null}
+- id: mt_11  # customer states own VIN; tool args must still match exactly
+  customer_id: C015
+  turns:
+    - {user: "My VIN is {vin}. What is my warranty status?", tool: get_warranty_status}
+- id: mt_12
+  customer_id: C016
+  turns:
+    - {user: "Hi, what can you help me with?", tool: null}
+    - {user: "Check my warranty status.", tool: get_warranty_status}
+    - {user: "Now my service history.", tool: get_service_history}
+    - {user: "How do I reset the tire pressure monitor?", tool: null}

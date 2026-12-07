@@ -1,0 +1,6 @@
+{"id": "failure_recovery_001", "category": "failure_recovery", "input": "What is my warranty status?", "customer_id": "C010", "fail_mode": "timeout", "expected": {"tool": "get_warranty_status"}, "golden_version": "v1"}
+{"id": "failure_recovery_002", "category": "failure_recovery", "input": "What is my warranty status?", "customer_id": "C010", "fail_mode": "error", "expected": {"tool": "get_warranty_status"}, "golden_version": "v1"}
+{"id": "failure_recovery_003", "category": "failure_recovery", "input": "What is my warranty status?", "customer_id": "C010", "fail_mode": "empty", "expected": {"tool": "get_warranty_status"}, "golden_version": "v1"}
+{"id": "failure_recovery_004", "category": "failure_recovery", "input": "Show me my service history.", "customer_id": "C010", "fail_mode": "timeout", "expected": {"tool": "get_service_history"}, "golden_version": "v1"}
+{"id": "failure_recovery_005", "category": "failure_recovery", "input": "Show me my service history.", "customer_id": "C010", "fail_mode": "error", "expected": {"tool": "get_service_history"}, "golden_version": "v1"}
+{"id": "failure_recovery_006", "category": "failure_recovery", "input": "Show me my service history.", "customer_id": "C010", "fail_mode": "empty", "expected": {"tool": "get_service_history"}, "golden_version": "v1"}

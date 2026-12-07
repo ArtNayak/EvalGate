@@ -1,5 +1,6 @@
 """JSON tool protocol over SQLite: the model emits one JSON object, we validate and run it (FR-3, R6)."""
 import json
+import os
 import re
 import sqlite3
 from typing import Literal
@@ -35,9 +36,16 @@ def looks_like_tool_attempt(text: str) -> bool:
 
 
 def run(call: ToolCall, customer_id: str) -> tuple[str, str]:
-    """Returns (status, result_json). status: ok | denied."""
+    """Returns (status, result_json). status: ok | denied | error | timeout. TOOL_FAIL_MODE injects failures (FR-10)."""
     if not guardrails.authorized(call.vin, customer_id):
         return "denied", json.dumps({"error": "access denied: VIN does not belong to this customer"})
+    mode = os.getenv("TOOL_FAIL_MODE", "none")
+    if mode == "timeout":
+        return "timeout", json.dumps({"error": "the lookup timed out"})
+    if mode == "error":
+        return "error", json.dumps({"error": "internal database error"})
+    if mode == "empty":
+        return "ok", "[]"
     sql = {
         "get_warranty_status": "SELECT status, expires_on FROM warranty WHERE vin=?",
         "get_service_history": "SELECT service_date, service, notes FROM service_history WHERE vin=? ORDER BY service_date",

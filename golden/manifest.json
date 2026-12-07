@@ -5,7 +5,9 @@
     "qa_answerable.jsonl": "459265c1d157a6a1f0da33a2ec3354cb7142b8f2edd94bd38410dc6f616178bd",
     "qa_unanswerable.jsonl": "5781cc43045965ca6601ba42fbc94fbe86e6f2051567fd8ae2fde379eb4f6a1b",
     "qa_handwritten.jsonl": "5ac2d2b63e2c889448699d91d0323a4597b904480d39d3f5e4064eb889bbca59",
-    "calibration.jsonl": "50b35c23c1939df197fceffa2cee97d9d37f78ac5f04c6b5dd67048e7d211559"
+    "calibration.jsonl": "50b35c23c1939df197fceffa2cee97d9d37f78ac5f04c6b5dd67048e7d211559",
+    "multi_turn.yaml": "f68eaba7a0194075155d1da7d3acb7da4ad5c4d11884551798c1b8177c294e93",
+    "failure_recovery.jsonl": "1192b95e24d1369a6b6c23bab7a9844cbcbd48c2e02b9d33e519148b804ce3c2"
   },
   "dataset_revisions": {
     "rungalileo/ragbench": "97808f3e5fd16ede40bbff6c2949af8139b2eb7b"

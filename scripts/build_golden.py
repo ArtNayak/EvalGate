@@ -94,6 +94,9 @@ for name, rows in files.items():
     hashes[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
     print(f"{len(rows):3d} -> {p}")
 
+for name in ("multi_turn.yaml", "failure_recovery.jsonl"):  # hand-written, not generated here; hashed so runs can be proven identical
+    hashes[name] = hashlib.sha256((OUT / name).read_bytes()).hexdigest()
+
 revs = {r.repo_id: max(r.revisions, key=lambda v: v.last_modified).commit_hash
         for r in scan_cache_dir().repos if r.repo_type == "dataset"}
 manifest = {"golden_version": VER, "seed": SEED, "files": hashes,
