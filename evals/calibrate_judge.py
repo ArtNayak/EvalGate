@@ -6,6 +6,7 @@ import os
 import pathlib
 import re
 import sys
+import time
 
 import yaml
 from deepeval.metrics import FaithfulnessMetric
@@ -40,9 +41,25 @@ def direct_score(judge_name, row):
     """METRIC=direct: one-shot verdict prompt instead of DeepEval's claim-by-claim Faithfulness (SPEC §6 step 4). 1.0 faithful, 0.0 hallucinated."""
     from app import llm  # same fixed temperature/seed as the app
     prompt = DIRECT.format(context="\n---\n".join(row["context"]), answer=row["reference"])
-    text, _, _ = llm.chat([{"role": "user", "content": prompt}], judge_name)
+    if "/" in judge_name:  # OpenRouter id like google/gemma-4-31b-it:free; one-off cloud check, key from .env (DECISIONS)
+        from openai import OpenAI
+        r = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"], max_retries=6).chat.completions.create(
+            model=judge_name, messages=[{"role": "user", "content": prompt}], temperature=0, seed=42, max_tokens=800,
+            response_format={"type": "json_object"}, extra_body={"reasoning": {"enabled": False}})  # reasoning on = 800 tokens of thinking, empty reply
+        text = r.choices[0].message.content or ""
+        time.sleep(4)  # shortcut: fixed pause for the free per-minute limit (~20/min), no adaptive backoff
+    else:
+        text, _, _ = llm.chat([{"role": "user", "content": prompt}], judge_name)
     m = re.search(r"\{.*\}", text, re.S)
     return {"faithful": 1.0, "hallucinated": 0.0}[json.loads(m.group())["verdict"]]  # KeyError/ValueError/AttributeError -> counted as error
+
+
+def minicheck_score(judge_name, row):
+    """METRIC=minicheck: bespoke-minicheck answers Yes (claim supported by document) / No; its Ollama template adds the instructions."""
+    from app import llm
+    doc = "\n---\n".join(row["context"])
+    text, _, _ = llm.chat([{"role": "user", "content": f"Document: {doc}\nClaim: {row['reference']}"}], judge_name)
+    return {"yes": 1.0, "no": 0.0}[text.strip().strip(".").lower()]
 
 
 def main():
@@ -52,13 +69,13 @@ def main():
     judge_name = os.getenv("OLLAMA_JUDGE_MODEL", "qwen2.5:3b")
     judge = OllamaModel(model=judge_name, temperature=0)
     t = CFG["pass_threshold"]
-    direct = os.getenv("METRIC") == "direct"
+    metric = os.getenv("METRIC", "")  # "", "direct" or "minicheck"
     scored, errors = [], []
     for r in rows:
         tc = LLMTestCase(input=r["input"], actual_output=r["reference"], retrieval_context=r["context"])
         try:
-            if direct:
-                score = direct_score(judge_name, r)
+            if metric:
+                score = {"direct": direct_score, "minicheck": minicheck_score}[metric](judge_name, r)
             else:
                 m = FaithfulnessMetric(threshold=t, model=judge, include_reason=False, async_mode=True)
                 m.measure(tc)
@@ -68,14 +85,14 @@ def main():
             errors.append({"id": r["id"], "error": repr(e)[:200]})
         print(f"{len(scored) + len(errors)}/{len(rows)}", end="\r", flush=True)
     pairs = [(x["label_hallucinated"], x["score"]) for x in scored]
-    out = {"judge_model": judge_name, "metric": "direct" if direct else "deepeval_faithfulness", "n_cases": len(rows), "n_errors": len(errors), "quick": os.getenv("QUICK") == "1",
+    out = {"judge_model": judge_name, "metric": metric or "deepeval_faithfulness", "n_cases": len(rows), "n_errors": len(errors), "quick": os.getenv("QUICK") == "1",
            "golden_manifest_sha256": hashlib.sha256((ROOT / "golden" / "manifest.json").read_bytes()).hexdigest(),
            "at_threshold": confusion(pairs, t),
            # SPEC §6 step 4 asks for threshold evidence; reported only, config.yaml untouched
            "threshold_sweep": [confusion(pairs, x) for x in (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)],
            "errors": errors, "scores": scored}
     (ROOT / "results").mkdir(exist_ok=True)
-    (ROOT / "results" / ("calibration_direct.json" if direct else "calibration.json")).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
+    (ROOT / "results" / (f"calibration_{metric}.json" if metric else "calibration.json")).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
     c = out["at_threshold"]
     print(f"\njudge {judge_name} @ {t}: acc {c['accuracy']} prec {c['precision']} rec {c['recall']} n={c['n']} errors={len(errors)}")
     print(f"confusion (positive = hallucinated): TP {c['tp']} FP {c['fp']} / FN {c['fn']} TN {c['tn']}")

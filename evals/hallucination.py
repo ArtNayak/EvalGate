@@ -1,6 +1,8 @@
 """Hallucination rate (FR-9): share of answerable answers with Faithfulness < threshold, always printed
-with judge accuracy (results/calibration.json) and n. Usage: python evals/hallucination.py [run_id]  (default: latest full run)"""
+with judge accuracy (results/calibration.json) and n. Usage: python evals/hallucination.py [run_id]  (default: latest full run)
+Or: python evals/hallucination.py --minicheck  (needs the app running)"""
 import json
+import os
 import pathlib
 import sys
 
@@ -34,6 +36,38 @@ def main():
           + f"(precision {cal['precision']}, recall {cal['recall']}, n={cal['n']}) - read the rate through this")
 
 
+def minicheck_main():
+    """--minicheck: ask the running app (make serve) for each qa_answerable answer, judge with bespoke-minicheck (calibrated in
+    results/calibration_minicheck.json). Two passes (all answers, then all verdicts) so Ollama does not swap models per case."""
+    import httpx
+    from calibrate_judge import minicheck_score  # same dir when run as a script
+    cal = json.loads((ROOT / "results" / "calibration_minicheck.json").read_text())
+    assert not cal["quick"] and cal["metric"] == "minicheck", "need the full minicheck calibration"
+    url = os.getenv("APP_URL") or yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["app_url"]  # APP_URL: port 8000 may be taken
+    passages = {p["id"]: p["text"] for p in map(json.loads, (ROOT / "data" / "corpus.jsonl").read_text(encoding="utf-8").splitlines())}
+    cases = [json.loads(l) for l in (ROOT / "golden" / "qa_answerable.jsonl").read_text(encoding="utf-8").splitlines()]
+    answers, refused = [], 0
+    for c in cases:
+        r = httpx.post(f"{url}/chat", json={"session_id": f"mc-{c['id']}", "message": c["input"]}, timeout=600)
+        r.raise_for_status()
+        r = r.json()
+        refused += r["refused"]
+        if not r["refused"]:
+            answers.append({"context": [passages[i] for i in r["sources"]], "reference": r["answer"]})
+    scores, errors = [], 0
+    for a in answers:
+        try:
+            scores.append(minicheck_score(cal["judge_model"], a))
+        except Exception:  # unparseable verdict: counted, not hidden
+            errors += 1
+    n = len(scores)
+    print(f"minicheck: hallucination rate " + (f"{scores.count(0.0)}/{n} = {scores.count(0.0) / n:.1%}" if n else "n=0, no rate")
+          + f" (n={n}, {refused} refusals and {errors} judge errors excluded)")
+    c = cal["at_threshold"]
+    print(f"judge ({cal['judge_model']}) accuracy {c['accuracy']:.1%} (precision {c['precision']:.2f}, recall {c['recall']:.2f}, n={c['n']}) "
+          "- recall is low, so the true rate is probably higher")
+
+
 def test_rate():  # self-check: python -m pytest evals/hallucination.py
     mk = lambda cid, m, s, cat="qa_answerable": {"case_id": cid, "metric": m, "score": s, "category": cat}
     rows = [mk("a", "faithfulness", 0.2), mk("b", "faithfulness", 0.9), mk("c", "faithfulness", 0.0),
@@ -42,4 +76,4 @@ def test_rate():  # self-check: python -m pytest evals/hallucination.py
 
 
 if __name__ == "__main__":
-    main()
+    minicheck_main() if "--minicheck" in sys.argv else main()

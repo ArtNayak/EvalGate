@@ -9,5 +9,6 @@ logs/
 results/*
 !results/baseline.json
 !results/calibration.json
+!results/calibration_minicheck.json
 graphify-out/cache/
 docs/
