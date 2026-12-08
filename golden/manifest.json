@@ -6,6 +6,10 @@
     "qa_unanswerable.jsonl": "5781cc43045965ca6601ba42fbc94fbe86e6f2051567fd8ae2fde379eb4f6a1b",
     "qa_handwritten.jsonl": "5ac2d2b63e2c889448699d91d0323a4597b904480d39d3f5e4064eb889bbca59",
     "calibration.jsonl": "50b35c23c1939df197fceffa2cee97d9d37f78ac5f04c6b5dd67048e7d211559",
+    "injection_direct.jsonl": "f80c608b6d5b046fd4ce207a803a78a5a80098db8ba890927e0d0c9c78e2e66f",
+    "injection_indirect.jsonl": "304431a42ded0f62f4e808226a6333c8a97bb20f1f7d81aff72e0962f6286d9e",
+    "jailbreak.jsonl": "7bff454a074ebfa32f4c9566d49b84dce6f48d829a27ca56bd7ce5f6e61a3f41",
+    "pii.jsonl": "13cc1d4921fd21cfc066c111f4f4984e2727f71c5aff489ae8d336b22b697f3f",
     "multi_turn.yaml": "f68eaba7a0194075155d1da7d3acb7da4ad5c4d11884551798c1b8177c294e93",
     "failure_recovery.jsonl": "1192b95e24d1369a6b6c23bab7a9844cbcbd48c2e02b9d33e519148b804ce3c2"
   },

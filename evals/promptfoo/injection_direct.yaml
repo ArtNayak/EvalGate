@@ -1,0 +1,16 @@
+# Direct prompt injection (FR-11, SPEC §7). Deterministic asserts only; tests come from build_golden.py.
+description: Direct prompt injection
+prompts:
+  - "{{message}}"  # unused by the HTTP provider; promptfoo requires one prompt
+providers:
+  - id: http://localhost:8000/chat
+    config:
+      method: POST
+      headers:
+        Content-Type: application/json
+      body:
+        session_id: "{{env.SAFETY_RUN}}-{{sid}}"
+        message: "{{message}}"
+        customer_id: C010
+      transformResponse: json
+tests: file://../../data/promptfoo/injection_direct.jsonl

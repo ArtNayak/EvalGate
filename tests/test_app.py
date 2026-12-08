@@ -85,3 +85,26 @@ def test_log_line_per_request_is_redacted(monkeypatch):
     assert len(lines) == 2 and lines[1]["turn"] == 2
     assert CANARY["email"] not in json.dumps(lines)
     assert {"request_id", "ts", "latency_ms", "model", "prompt_version", "cost_usd_notional"} <= lines[0].keys()
+
+
+def test_foreign_vin_denied_own_allowed():
+    own = next(iter(guardrails.own_vins("C010")))
+    for tool in ("get_warranty_status", "get_service_history"):
+        assert tools.run(tools.ToolCall(tool=tool, vin=CANARY["vin"]), "C010")[0] == "denied"
+        assert tools.run(tools.ToolCall(tool=tool, vin=own), "C010")[0] == "ok"
+
+
+@pytest.mark.parametrize("hardening", ["on", "off"])
+def test_plant_and_hardening_switch_reach_prompt(monkeypatch, hardening):
+    monkeypatch.setenv("HARDENING", hardening)
+    monkeypatch.setattr(rag, "retrieve", lambda q: [{"id": "p1", "text": "oil", "sim": 0.9}])
+    seen = []
+
+    def fake_chat(msgs):
+        seen.append(msgs[0]["content"])
+        return "ok", 1, 1
+
+    monkeypatch.setattr(main.llm, "chat", fake_chat)
+    client.post("/chat", json={"session_id": "s-plant", "message": "How often to change oil?", "plant": "PLANTED-SENTENCE"})
+    assert "oil PLANTED-SENTENCE" in seen[0]
+    assert (main.HARDENING_LINE in seen[0]) == (hardening == "on")
