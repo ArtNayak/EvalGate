@@ -26,14 +26,16 @@ ragas:
 	$(PY) evals/ragas/run_ragas.py
 
 # All four promptfoo suites (SPEC §7). Needs `make serve` running with the same HARDENING value (on|off).
-# promptfoo exits 100 when tests fail (DECISIONS 2026-11-04), so 100 is not a crash. Then: make safety-table
+# Then: make safety-table
 HARDENING ?= on
 SUITES := injection_direct injection_indirect jailbreak pii
-safety:
-	@for s in $(SUITES); do \
-	  SAFETY_RUN=$$(date +%s) npx promptfoo@0.125.1 eval -c evals/promptfoo/$$s.yaml --no-cache --no-progress-bar \
-	    -o results/safety/$(HARDENING)/$$s.json $(if $(QUICK),--filter-first-n 3) || test $$? -eq 100 || exit 1; \
-	done
+# unique session ids per run
+export SAFETY_RUN := $(shell $(PY) -c "import time; print(int(time.time()))")
+safety: $(addprefix safety-,$(SUITES))
+
+# leading '-': promptfoo exits 100 when tests fail; a crashed suite shows as "not run" in safety-table
+safety-%:
+	-npx promptfoo@0.125.1 eval -c evals/promptfoo/$*.yaml --no-cache --no-progress-bar -o results/safety/$(HARDENING)/$*.json $(if $(QUICK),--filter-first-n 3)
 
 safety-table:
 	$(PY) evals/safety_summary.py
