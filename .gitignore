@@ -12,3 +12,7 @@ results/*
 !results/calibration_minicheck.json
 graphify-out/cache/
 docs/
+
+# local tooling, not part of the repo
+graphify-out/
+CLAUDE.md
