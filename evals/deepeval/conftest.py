@@ -100,7 +100,7 @@ def pytest_sessionfinish(session):
 
     run = {"run_id": RUN_ID, "started_at": STARTED, "finished_at": datetime.now(timezone.utc).isoformat(), "quick": QUICK,
            "app_model": os.getenv("OLLAMA_APP_MODEL"), "judge_model": os.getenv("OLLAMA_JUDGE_MODEL"),
-           "prompt_version": os.getenv("PROMPT_VERSION", "v1"), "temperature": 0, "seed": CFG["seed"],
+           "prompt_version": os.getenv("PROMPT_VERSION", "v1"), "top_k": int(os.getenv("TOP_K", "3")), "temperature": 0, "seed": CFG["seed"],
            "golden_manifest_sha256": hashlib.sha256((ROOT / "golden" / "manifest.json").read_bytes()).hexdigest()}
     (out / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"\nresults -> {out}")

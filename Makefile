@@ -3,7 +3,7 @@ VENV ?= C:/Users/arnay/venvs/evalgate
 PY   := $(VENV)/Scripts/python
 export HF_HUB_OFFLINE ?= 1
 
-.PHONY: data serve eval calibrate ragas safety safety-table
+.PHONY: data serve eval calibrate ragas safety safety-table sql gate report
 
 data:
 	$(PY) scripts/build_corpus.py
@@ -39,3 +39,14 @@ safety-%:
 
 safety-table:
 	$(PY) evals/safety_summary.py
+
+# SQL checks over logs/*.jsonl (DuckDB); gate = latest run vs results/baseline.json (RUN=<id> to pick); report -> reports/<run_id>.md
+# Drift experiments: restart `make serve` and run `make eval` with the same override, e.g. PROMPT_VERSION=v2, OLLAMA_APP_MODEL=llama3.2:3b, TOP_K=5
+sql:
+	$(PY) -m monitor.gate sql
+
+gate:
+	$(PY) -m monitor.gate $(RUN)
+
+report:
+	$(PY) -m monitor.report $(RUN)
