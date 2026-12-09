@@ -13,4 +13,16 @@ config changes (A -> B): app_model qwen2.5:3b -> llama3.2:3b, top_k None -> 3
 | qa_handwritten/refusal_false_positive | 20/20 | 1.00 | 1.00 | +0.0 | 0.0 | 0.0 |
 | qa_unanswerable/refusal_recall | 15/15 | 1.00 | 1.00 | +0.0 | 1.0 | 1.0 |
 
-p95 latency 2576 -> 10672 ms (+314.3%)
+warm p50 latency 1292 -> 5860 ms; p95 2576 -> 10672 ms (information only)
+
+### Trade-offs (not netted)
+
+| Gains | Losses |
+| --- | --- |
+| qa_answerable/correctness +1.7 pts | qa_answerable/answer_relevancy -13.3 pts |
+|  | qa_answerable/faithfulness -3.3 pts |
+|  | qa_handwritten/answer_relevancy -10.0 pts |
+|  | warm p50 latency 1292 -> 5860 ms (+353.6%) |
+|  | p95 latency +314.3% (information only) |
+
+5 metric(s) unchanged.

@@ -13,4 +13,14 @@ config changes (A -> B): prompt_version v1 -> v2, top_k None -> 3
 | qa_handwritten/refusal_false_positive | 20/20 | 1.00 | 1.00 | +0.0 | 0.0 | 0.0 |
 | qa_unanswerable/refusal_recall | 15/15 | 1.00 | 1.00 | +0.0 | 1.0 | 1.0 |
 
-p95 latency 2576 -> 4166 ms (+61.7%)
+warm p50 latency 1292 -> 1075 ms; p95 2576 -> 4166 ms (information only)
+
+### Trade-offs (not netted)
+
+| Gains | Losses |
+| --- | --- |
+| qa_handwritten/correctness +2.5 pts | qa_answerable/answer_relevancy -6.7 pts |
+| qa_handwritten/faithfulness +5.0 pts | qa_answerable/faithfulness -3.3 pts |
+| warm p50 latency 1292 -> 1075 ms (-16.8%) | p95 latency +61.7% (information only) |
+
+5 metric(s) unchanged.

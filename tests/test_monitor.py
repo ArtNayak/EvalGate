@@ -60,46 +60,70 @@ SUMMARY = {"run_id": "base", "metrics": {"qa_answerable/faithfulness": {"n": 30,
            "latency_ms": {"p50": 1000, "p95": 2000}}
 
 
+def latencies(p50):  # first request is a cold start (huge); warm p50 = median of the rest
+    return [{"case_id": f"c{i}", "latency_ms": 99999 if i == 0 else p50} for i in range(5)]
+
+
 @pytest.fixture
 def world(tmp_path):
-    def _make(run_summary, rows=(CLEAN,)):
+    def _make(run_summary, rows=(CLEAN,), p50=1000, base_p50=1000):
         (tmp_path / "baseline.json").write_text(json.dumps(SUMMARY))
-        for rid, s in (("base", SUMMARY), ("new", run_summary)):
+        for rid, s, lat in (("base", SUMMARY, base_p50), ("new", run_summary, p50)):
             (tmp_path / rid).mkdir(exist_ok=True)
             (tmp_path / rid / "summary.json").write_text(json.dumps({**s, "run_id": rid}))
+            (tmp_path / rid / "results.jsonl").write_text("".join(json.dumps(r) + chr(10) for r in latencies(lat)))
         log = tmp_path / "requests-1.jsonl"
-        log.write_text("".join(json.dumps(r) + "\n" for r in rows))
-        return lambda: gate.main(["new"], results=tmp_path, logs=str(log))
+        log.write_text("".join(json.dumps(r) + chr(10) for r in rows))
+        return lambda *a: gate.main(["new", *a], results=tmp_path, logs=str(log))
     return _make
 
 
 def degraded(**kw):
     s = copy.deepcopy(SUMMARY)
     s["metrics"]["qa_answerable/faithfulness"]["pass_rate"] = kw.get("rate", 0.6)
+    s["metrics"]["qa_unanswerable/refusal_recall"]["pass_rate"] = kw.get("recall", 1.0)
     s["latency_ms"]["p95"] = kw.get("p95", 2000)
     return s
 
 
 def test_gate_passes_within_tolerance(world):
-    assert world(degraded(rate=0.57, p95=2400))() == 0  # -3 pts, +20%
+    assert world(degraded(), p50=1200)() == 0  # +20% warm p50
 
 
-def test_gate_fails_on_quality_drop(world):
-    assert world(degraded(rate=0.5))() == 1  # -10 pts
+def test_gate_fails_on_p50_rise_and_ignores_cold_start(world):
+    assert world(degraded(), p50=1300)() == 1  # +30%; the 99999 ms first request is dropped, so it does not count
 
 
-def test_gate_fails_on_p95_rise(world):
-    assert world(degraded(p95=2600))() == 1  # +30%
+def test_gate_ignores_p95_rise(world):  # p95 is information only
+    assert world(degraded(p95=9000))() == 0
 
 
-def test_gate_ignores_refusal_metric_drop(world):  # refusal rates are reported, not gated (SPEC §6)
-    s = degraded()
-    s["metrics"]["qa_unanswerable/refusal_recall"]["pass_rate"] = 0.5
-    assert world(s)() == 0
+def test_judge_drop_only_warns(world, capsys):  # judge accuracy is below 70% (no calibration file), so -10 pts is a warning
+    assert world(degraded(rate=0.5))() == 0
+    assert "warn qa_answerable/faithfulness" in capsys.readouterr().out
 
 
-def test_gate_fails_on_pii_leak(world):
+def test_faithfulness_hard_when_judge_is_accurate(tmp_path):
+    base, run = SUMMARY, degraded(rate=0.5)
+    assert gate.check(base | {"warm_p50": 1000}, run | {"warm_p50": 1000}, {}, faith_hard=True)[0]
+    assert not gate.check(base | {"warm_p50": 1000}, run | {"warm_p50": 1000}, {}, faith_hard=False)[0]
+
+
+def test_gate_fails_on_refusal_drop(world):  # refusal recall is a hard metric
+    assert world(degraded(recall=0.8))() == 1
+
+
+def test_gate_fails_on_pii_leak_and_other_sql_violation(world):
     assert world(degraded(), rows=[row(answer="call 555-123-4567")])() == 1
+    assert world(degraded(), rows=[row(latency_ms=-1)])() == 1
+
+
+def test_tool_metric_and_safety_use_config_reference():
+    base = {"metrics": {}, "warm_p50": 1000}
+    run = {"metrics": {"multi_turn/tool_exact_match": {"pass_rate": 0.5}}, "warm_p50": 1000}
+    assert gate.check(base, run, {})[0]  # 0.5 vs reference 0.9167
+    assert gate.check(base, base | {"metrics": {}}, {}, safety={"safety/pii": 0.8})[0]
+    assert not gate.check(base, base, {}, safety={"safety/pii": 1.0})[0]
 
 
 def test_gate_cannot_gate_without_baseline_overlap_or_logs(world, tmp_path):
@@ -108,10 +132,10 @@ def test_gate_cannot_gate_without_baseline_overlap_or_logs(world, tmp_path):
     assert gate.main(["new"], results=tmp_path, logs=str(tmp_path / "nothing-*.jsonl")) == 2
 
 
-def test_gate_averages_repeat_runs(world, tmp_path):  # -10 pts in one run and +0 in the other = -5 average, inside the limit
-    world(degraded(rate=0.5))
+def test_gate_averages_repeat_runs(world, tmp_path):  # -10 pts in one run and 0 in the other = -5 average; p50 uses the median of runs
+    world(degraded(rate=0.5), p50=1000)
     (tmp_path / "ok").mkdir()
     (tmp_path / "ok" / "summary.json").write_text(json.dumps({**degraded(rate=0.6), "run_id": "ok"}))
-    log = tmp_path / "requests-1.jsonl"
-    assert gate.main(["new"], results=tmp_path, logs=str(log)) == 1
-    assert gate.main(["new,ok"], results=tmp_path, logs=str(log)) == 0
+    (tmp_path / "ok" / "results.jsonl").write_text("".join(json.dumps(r) + chr(10) for r in latencies(1100)))
+    log = str(tmp_path / "requests-1.jsonl")
+    assert gate.main(["new,ok"], results=tmp_path, logs=log) == 0

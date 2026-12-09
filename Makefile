@@ -40,13 +40,13 @@ safety-%:
 safety-table:
 	$(PY) evals/safety_summary.py
 
-# SQL checks over logs/*.jsonl (DuckDB); gate = latest run vs results/baseline.json (RUN=<id> to pick); report -> reports/<run_id>.md
+# SQL checks over logs/*.jsonl (DuckDB); gate = latest run vs results/baseline.json (RUN=<id>[,<id>..] to pick/average repeats, SAFETY=1 to also gate results/safety/on); report -> reports/<run_id>.md
 # Drift experiments: restart `make serve` and run `make eval` with the same override, e.g. PROMPT_VERSION=v2, OLLAMA_APP_MODEL=llama3.2:3b, TOP_K=5
 sql:
 	$(PY) -m monitor.gate sql
 
 gate:
-	$(PY) -m monitor.gate $(RUN)
+	$(PY) -m monitor.gate $(RUN) $(if $(SAFETY),--safety)
 
 report:
 	$(PY) -m monitor.report $(RUN)
