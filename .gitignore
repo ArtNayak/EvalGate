@@ -8,6 +8,7 @@ data/
 logs/
 results/*
 !results/baseline.json
+!results/baseline_qwen_judge.json
 !results/calibration.json
 !results/calibration_minicheck.json
 graphify-out/cache/

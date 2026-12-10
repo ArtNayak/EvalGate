@@ -1,5 +1,6 @@
-"""Judge calibration (FR-9, SPEC §6): Faithfulness on the RAGBench calibration triples (config golden_sizes.calibration) vs `adherence_score` labels.
-Positive class = hallucinated. Writes results/calibration.json. `QUICK=1` -> every 6th row."""
+"""Judge calibration (FR-9, SPEC §6): the faithfulness judge (config faithfulness_judge, MiniCheck whole answer) on the RAGBench calibration triples
+(config golden_sizes.calibration) vs `adherence_score` labels. Positive class = hallucinated. Writes results/calibration_minicheck.json.
+`METRIC=deepeval` scores the retired qwen judge instead (results/calibration.json). `QUICK=1` -> every 6th row."""
 import hashlib
 import json
 import os
@@ -64,28 +65,36 @@ def minicheck_score(judge_name, row):
     return {"yes": 1.0, "no": 0.0}[text.strip().strip(".").lower()]
 
 
-def minicheck_sent_score(judge_name, row):
-    """METRIC=minicheck_sent: MiniCheck on each sentence of the answer (its design unit is a claim); faithful only if every sentence is supported.
+def minicheck_sentences(judge_name, row):
+    """MiniCheck on each sentence of the answer (its design unit is a claim) -> [(sentence, supported)]. Diagnostic only (DECISIONS 2026-12-10).
     Segments under 4 words (list numbers, 'The key points are:') are not claims and are skipped; chosen before seeing any result."""
     from app import llm
     nl = chr(10)
     doc = (nl + "---" + nl).join(row["context"])
     sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n+", row["reference"]) if len(x.split()) >= 4]
-    verdicts = []
+    out = []
     for x in sents:
         text, _, _ = llm.chat([{"role": "user", "content": f"Document: {doc}{nl}Claim: {x}"}], judge_name)
-        verdicts.append({"yes": 1.0, "no": 0.0}[text.strip().strip(".").lower()])
-    return float(all(verdicts)) if verdicts else 1.0  # no checkable claim = nothing unsupported
+        out.append((x, {"yes": True, "no": False}[text.strip().strip(".").lower()]))
+    return out
+
+
+def minicheck_sent_score(judge_name, row):
+    """METRIC=minicheck_sent: faithful only if every sentence is supported."""
+    v = [ok for _, ok in minicheck_sentences(judge_name, row)]
+    return float(all(v)) if v else 1.0  # no checkable claim = nothing unsupported
 
 
 def main():
     rows = [json.loads(l) for l in (ROOT / "golden" / "calibration.jsonl").read_text(encoding="utf-8").splitlines()]
     if os.getenv("QUICK") == "1":
         rows = rows[::6]
-    judge_name = os.getenv("OLLAMA_JUDGE_MODEL", "qwen2.5:3b")
+    metric = os.getenv("METRIC", "minicheck")  # "minicheck" (the faithfulness metric), "minicheck_sent", "direct", or "deepeval" (retired qwen judge)
+    if metric == "deepeval":
+        metric = ""
+    judge_name = CFG["faithfulness_judge"] if metric.startswith("minicheck") else os.getenv("OLLAMA_JUDGE_MODEL", "qwen2.5:3b")
     judge = OllamaModel(model=judge_name, temperature=0)
     t = CFG["pass_threshold"]
-    metric = os.getenv("METRIC", "")  # "", "direct", "minicheck" or "minicheck_sent"
     scored, errors = [], []
     for r in rows:
         tc = LLMTestCase(input=r["input"], actual_output=r["reference"], retrieval_context=r["context"])

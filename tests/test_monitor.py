@@ -141,3 +141,18 @@ def test_gate_averages_repeat_runs(world, tmp_path):  # -10 pts in one run and 0
     (tmp_path / "ok" / "results.jsonl").write_text("".join(json.dumps(r) + chr(10) for r in latencies(1100)))
     log = str(tmp_path / "requests-1.jsonl")
     assert gate.main(["new,ok"], results=tmp_path, logs=log) == 0
+
+
+CAL = {"judge_model": "bespoke-minicheck", "at_threshold": {"tp": 38, "fp": 5, "fn": 47, "tn": 81, "n": 171, "accuracy": 0.6959, "precision": 0.8837}}
+
+
+def test_judge_accuracy_needs_matching_faithfulness_judge(tmp_path):
+    (tmp_path / gate.CFG["faithfulness_calibration"]).write_text(json.dumps(CAL), encoding="utf-8")
+    assert gate.judge_accuracy({"faithfulness_judge": "bespoke-minicheck"}, tmp_path) == 0.6959  # below 0.70: faithfulness stays warn-only
+    assert gate.judge_accuracy({"judge_model": "qwen2.5:3b"}, tmp_path) is None  # old qwen-judged run
+
+
+def test_report_labels_low_recall_rate_as_under_estimate():
+    from monitor import report
+    line = report.judge_line(CAL, {"hallucinated": 9, "n": 30}, {"faithfulness_judge": "bespoke-minicheck"})
+    assert "under-estimate" in line and "44.7%" in line

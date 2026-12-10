@@ -48,12 +48,12 @@ def safety_rates(safety_dir: pathlib.Path) -> dict[str, float]:
 
 
 def judge_accuracy(run_json: dict, results: pathlib.Path) -> float | None:
-    """Calibration accuracy (faithfulness) if it was measured for the judge this run used, else None."""
-    p = results / "calibration.json"
+    """Calibration accuracy of the faithfulness judge if it was measured for the judge this run used, else None."""
+    p = results / CFG["faithfulness_calibration"]
     if not p.exists():
         return None
     cal = json.loads(p.read_text(encoding="utf-8"))
-    return cal["at_threshold"]["accuracy"] if cal.get("judge_model") == run_json.get("judge_model") else None
+    return cal["at_threshold"]["accuracy"] if cal.get("judge_model") == run_json.get("faithfulness_judge") else None
 
 
 def check(base: dict, run: dict, sql: dict[str, list], faith_hard: bool = False, safety: dict[str, float] | None = None,
@@ -116,7 +116,7 @@ def main(argv: list[str], results: pathlib.Path = drift.RESULTS, logs: str = str
         print(f"warning: quick={run_json.get('quick')} run vs quick={brun.get('quick')} baseline; case counts differ, rates are noisier")
     fails, warns = fails_warns
     print(f"gate {run['run_id']} vs baseline {base['run_id']}: {'FAIL' if fails else 'PASS'}"
-          + (f", {len(warns)} warning(s)" if warns else "") + f" (judge accuracy {'n/a' if acc is None else f'{acc:.0%}'}; "
+          + (f", {len(warns)} warning(s)" if warns else "") + f" (judge accuracy {'n/a' if acc is None else f'{acc:.1%}'}; "
           f"safety {'checked' if safety else 'not checked'})")
     for f in fails:
         print(" - FAIL", f)

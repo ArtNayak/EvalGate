@@ -45,15 +45,16 @@ def judge_line(cal: dict, h: dict, meta: dict) -> str:
     text = (f"Judge `{cal['judge_model']}` on {c['n']} calibration cases ({pos} hallucinated, {neg} faithful): accuracy {c['accuracy']:.1%} "
             f"(95% interval {fmt_ci(wilson(c['tp'] + c['tn'], c['n']))}), hallucination recall {recall:.1%} (95% interval {fmt_ci(wilson(c['tp'], pos))}), "
             f"false-alarm rate {fpr:.1%}, precision {c['precision']}; confusion TP {c['tp']} FP {c['fp']} FN {c['fn']} TN {c['tn']}.")
-    if cal["judge_model"] != meta.get("judge_model"):
+    if cal["judge_model"] != meta.get("faithfulness_judge"):
         return text + " **Calibrated for a different judge than this run used, so no direction can be stated for the rate.**"
     if not h["n"]:
         return text
     r = h["hallucinated"] / h["n"]
     bias = r * (recall - 1) + (1 - r) * fpr
     verdict = "an **under-estimate**" if bias < 0 else "an **over-estimate**" if bias > 0 else "unbiased"
-    note = ("" if recall > fpr else " The judge flags faithful answers at least as often as hallucinated ones, so the rate carries no information.")
-    return text + f" At this judge's recall and false-alarm rate the reported rate is {verdict} (expected bias {bias * 100:+.1f} pts).{note}"
+    adj = f" Adjusted for recall and false-alarm rate the rate would be about {min(1, max(0, (r - fpr) / (recall - fpr))):.0%} (indicative only, wide uncertainty)." if recall > fpr else ""
+    note = adj + ("" if recall > fpr else " The judge flags faithful answers at least as often as hallucinated ones, so the rate carries no information.")
+    return text + f" At this judge's recall and false-alarm rate the flagged rate is {verdict} (expected bias {bias * 100:+.1f} pts).{note}"
 
 
 def build(run_id: str) -> str:
@@ -61,28 +62,28 @@ def build(run_id: str) -> str:
     base, brun = drift.load(json.loads((drift.RESULTS / "baseline.json").read_text(encoding="utf-8"))["run_id"])
     rows = [json.loads(l) for r in run_id.split(",") for l in (drift.RESULTS / r / "results.jsonl").read_text(encoding="utf-8").splitlines()]  # repeats pooled
     sql = gate.run_sql(LOGS)
-    cal = json.loads((drift.RESULTS / "calibration.json").read_text(encoding="utf-8"))
+    cal = json.loads((drift.RESULTS / gate.CFG["faithfulness_calibration"]).read_text(encoding="utf-8"))
     c = cal["at_threshold"]
     acc = gate.judge_accuracy(meta, drift.RESULTS)
     fails, warns = gate.check(base, run, sql, faith_hard=acc is not None and acc >= gate.CFG["gate"]["judge_promote_accuracy"])
     h = rate(rows)
     safety = drift.RESULTS / "safety_table.md"
     out = [f"# EvalGate report {run_id}", "",
-           f"App `{meta.get('app_model')}`, judge `{meta.get('judge_model')}`, prompt {meta.get('prompt_version')}, top_k {meta.get('top_k', 'n/a')}, "
+           f"App `{meta.get('app_model')}`, faithfulness judge `{meta.get('faithfulness_judge') or 'n/a (qwen judge)'}` (whole answer), relevancy and correctness judge `{meta.get('judge_model')}` (uncalibrated), prompt {meta.get('prompt_version')}, top_k {meta.get('top_k', 'n/a')}, "
            f"{'quick' if meta.get('quick') else 'full'} run, temperature {meta.get('temperature')}, golden manifest `{str(meta.get('golden_manifest_sha256'))[:12]}`.", "",
            "## Metrics per category", "",
            "Judge metrics are warn-only until judge accuracy is at least "
-           f"{gate.CFG['gate']['judge_promote_accuracy']:.0%}. Accuracy comes from the calibration set (faithfulness only); relevancy and correctness were never calibrated.", "",
+           f"{gate.CFG['gate']['judge_promote_accuracy']:.0%}. Accuracy comes from the calibration set (faithfulness only). Answer relevancy and correctness are uncalibrated and warn-only permanently: RAGBench has no labels for them.", "",
            "| category / metric | n | errors | mean | pass rate | judge accuracy (calibration n) |", "| --- | --- | --- | --- | --- | --- |"]
     for k, v in run["metrics"].items():
         name = k.split("/")[1]
         ja = ("" if name not in gate.JUDGE_METRICS else
-              f"{acc:.0%} (n={c['n']})" if name == "faithfulness" and acc is not None else
+              f"{acc:.1%} (n={c["n"]})" if name == "faithfulness" and acc is not None else
               "not calibrated for this judge" if name == "faithfulness" else "not calibrated")
         out.append(f"| {k} | {v['n']} | {v['errors']} | {v['mean']} | {v['pass_rate']:.2f} | {ja} |")
     out += ["", "## Hallucination rate (read it through the judge accuracy)", "",
-            (f"Hallucination rate {h['hallucinated']}/{h['n']} = {h['hallucinated'] / h['n']:.1%}" if h["n"] else "Hallucination rate: n=0")
-            + f" (Faithfulness < {T}, judge `{meta.get('judge_model')}`, {h['n_refused_excluded']} refusals excluded).",
+            (f"Flagged rate {h['hallucinated']}/{h['n']} = {h['hallucinated'] / h['n']:.1%} (95% interval {fmt_ci(wilson(h['hallucinated'], h['n']))})" if h["n"] else "Flagged rate: n=0")
+            + f" of answers marked unsupported by `{meta.get('faithfulness_judge')}` ({h['n_refused_excluded']} refusals excluded).",
             judge_line(cal, h, meta),
             "", "## Latency, tokens, cost", "",
             f"warm p50 {run.get('warm_p50')} ms (gated), p50 {run['latency_ms']['p50']} ms, p95 {run['latency_ms']['p95']} ms (information only), {run['n_requests']} requests, tokens in/out {run['tokens_in']}/{run['tokens_out']}, "

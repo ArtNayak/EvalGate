@@ -10,6 +10,8 @@ golden_sizes:            # SPEC §5; shrink if runs are too slow
   calibration: 172         # cap: 86 faithful + 85 hallucinated unique-question rows exist in delucionqa validation+train (171 built); 200 is not reachable
   ragas_sample: 30
 quick_per_category: 10
+faithfulness_judge: bespoke-minicheck          # faithfulness / hallucination metric (MiniCheck 7B, whole answer, Yes/No); DECISIONS 2026-12-10
+faithfulness_calibration: calibration_minicheck.json   # file in results/ the gate and report read the judge accuracy from
 pass_threshold: 0.5      # judge metrics; revisit only with calibration evidence (SPEC §6)
 gate:
   max_drop_pct_points: 5

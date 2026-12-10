@@ -17,8 +17,8 @@
     "qa_answerable/faithfulness": {
       "n": 30,
       "errors": 0,
-      "mean": 0.5259,
-      "pass_rate": 0.5333
+      "mean": 0.8,
+      "pass_rate": 0.8
     },
     "qa_answerable/refusal_false_positive": {
       "n": 30,
@@ -41,8 +41,8 @@
     "qa_handwritten/faithfulness": {
       "n": 20,
       "errors": 0,
-      "mean": 0.5692,
-      "pass_rate": 0.65
+      "mean": 0.9,
+      "pass_rate": 0.9
     },
     "qa_handwritten/refusal_false_positive": {
       "n": 20,

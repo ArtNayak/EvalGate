@@ -1,15 +1,15 @@
-"""Hallucination rate (FR-9): share of answerable answers with Faithfulness < threshold, always printed
-with judge accuracy (results/calibration.json) and n. Usage: python evals/hallucination.py [run_id]  (default: latest full run)
-Or: python evals/hallucination.py --minicheck  (needs the app running)"""
+"""Hallucination rate (FR-9): share of answerable answers the faithfulness judge (MiniCheck, whole answer) flags as unsupported, always printed
+with judge accuracy (results/<config faithfulness_calibration>) and n. Usage: python evals/hallucination.py [run_id]  (default: latest full run)
+Or: --rescore RUN (re-judge a stored run from logs/), --sentences RUN (which sentences of the flagged answers are unsupported; diagnostic only)"""
 import json
-import os
 import pathlib
 import sys
 
 import yaml
 
 ROOT = pathlib.Path(__file__).parents[1]
-T = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["pass_threshold"]
+CFG = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+T = CFG["pass_threshold"]
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
@@ -36,47 +36,84 @@ def main():
         d.name for d in (ROOT / "results").glob("2*") if not json.loads((d / "run.json").read_text())["quick"])[-1]
     rows = [json.loads(l) for l in (ROOT / "results" / run / "results.jsonl").read_text(encoding="utf-8").splitlines()]
     h = rate(rows)
-    full = json.loads((ROOT / "results" / "calibration.json").read_text())  # run calibrate_judge.py first
+    full = json.loads((ROOT / "results" / CFG["faithfulness_calibration"]).read_text())  # run calibrate_judge.py first
     assert not full["quick"], "re-run calibration without QUICK"
-    judge = json.loads((ROOT / "results" / run / "run.json").read_text())["judge_model"]
+    judge = json.loads((ROOT / "results" / run / "run.json").read_text()).get("faithfulness_judge")
     assert full["judge_model"] == judge, f"run judged by {judge}, calibration is for {full['judge_model']}"
-    cal = full["at_threshold"]
-    print(f"run {run}: " + (f"hallucination rate {h['hallucinated']}/{h['n']} = {h['hallucinated'] / h['n']:.1%} "
+    c = full["at_threshold"]
+    print(f"run {run}: " + (f"flagged rate {h['hallucinated']}/{h['n']} = {h['hallucinated'] / h['n']:.1%} "
           if h["n"] else "n=0, no rate ") + f"(n={h['n']}, {h['n_refused_excluded']} refusals excluded)")
-    print(f"judge ({full['judge_model']}) accuracy " + (f"{cal['accuracy']:.1%} " if cal["accuracy"] is not None else "n/a ")
-          + f"(precision {cal['precision']}, recall {cal['recall']}, n={cal['n']}) - read the rate through this")
+    print(f"judge ({full['judge_model']}) accuracy {c['accuracy']:.1%} {wilson(c['tp'] + c['tn'], c['n'])}, recall {c['recall']:.1%} {wilson(c['tp'], c['tp'] + c['fn'])}, "
+          f"false-alarm rate {c['false_positive_rate']:.1%}, n={c['n']} - recall is low, so the true rate is probably higher (the flagged rate is an under-estimate)")
 
 
-def minicheck_main():
-    """--minicheck: ask the running app (make serve) for each qa_answerable answer, judge with bespoke-minicheck (calibrated in
-    results/calibration_minicheck.json). Two passes (all answers, then all verdicts) so Ollama does not swap models per case."""
-    import httpx
-    from calibrate_judge import minicheck_score  # same dir when run as a script
-    cal = json.loads((ROOT / "results" / "calibration_minicheck.json").read_text())
-    assert not cal["quick"] and cal["metric"] == "minicheck", "need the full minicheck calibration"
-    url = os.getenv("APP_URL") or yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["app_url"]  # APP_URL: port 8000 may be taken
-    passages = {p["id"]: p["text"] for p in map(json.loads, (ROOT / "data" / "corpus.jsonl").read_text(encoding="utf-8").splitlines())}
-    cases = [json.loads(l) for l in (ROOT / "golden" / "qa_answerable.jsonl").read_text(encoding="utf-8").splitlines()]
-    answers, refused = [], 0
-    for c in cases:
-        r = httpx.post(f"{url}/chat", json={"session_id": f"mc-{c['id']}", "message": c["input"]}, timeout=600)
-        r.raise_for_status()
-        r = r.json()
-        refused += r["refused"]
-        if not r["refused"]:
-            answers.append({"context": [passages[i] for i in r["sources"]], "reference": r["answer"]})
-    scores, errors = [], 0
-    for a in answers:
+def logged(run):
+    """case_id -> (logged /chat row, its passages) for a run: session ids are '<run_id>-<case_id>' (stored answers, no regeneration)."""
+    corpus = {p["id"]: p["text"] for p in map(json.loads, (ROOT / "data" / "corpus.jsonl").read_text(encoding="utf-8").splitlines())}
+    out = {}
+    for f in sorted((ROOT / "logs").glob("requests-*.jsonl")):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            if r["session_id"].startswith(run + "-"):
+                out.setdefault(r["session_id"][len(run) + 1:], (r, [corpus[i] for i in r["retrieved_ids"]]))
+    return out
+
+
+def rescore(run):
+    """--rescore RUN: replace a stored run's faithfulness rows with MiniCheck verdicts on the logged answers (nothing regenerated).
+    results.jsonl / summary.json / run.json are first copied to *_qwen_judge.* (once); only faithfulness numbers change."""
+    from calibrate_judge import minicheck_score
+    d, judge, t = ROOT / "results" / run, CFG["faithfulness_judge"], CFG["pass_threshold"]
+    for name in ("results.jsonl", "summary.json", "run.json"):
+        keep = d / (pathlib.Path(name).stem + "_qwen_judge" + pathlib.Path(name).suffix)
+        if not keep.exists():
+            keep.write_bytes((d / name).read_bytes())
+    rows = [json.loads(l) for l in (d / "results_qwen_judge.jsonl").read_text(encoding="utf-8").splitlines()]
+    log = logged(run)
+    for r in rows:
+        if r["metric"] != "faithfulness":
+            continue
+        entry, ctx = log[r["case_id"]]
+        r["error"] = None
+        if entry["refused"]:  # a refusal is not an answer: 0 without calling the judge, as in test_quality
+            r["score"], r["passed"] = 0.0, False
+            continue
         try:
-            scores.append(minicheck_score(cal["judge_model"], a))
-        except Exception:  # unparseable verdict: counted, not hidden
-            errors += 1
-    n = len(scores)
-    print(f"minicheck: hallucination rate " + (f"{scores.count(0.0)}/{n} = {scores.count(0.0) / n:.1%}" if n else "n=0, no rate")
-          + f" (n={n}, {refused} refusals and {errors} judge errors excluded)")
-    c = cal["at_threshold"]
-    print(f"judge ({cal['judge_model']}) accuracy {c['accuracy']:.1%} (precision {c['precision']:.2f}, recall {c['recall']:.2f}, n={c['n']}) "
-          "- recall is low, so the true rate is probably higher")
+            r["score"] = minicheck_score(judge, {"context": ctx, "reference": entry["answer"]})
+            r["passed"] = r["score"] >= t
+        except Exception as e:  # unparseable verdict: counted as an error, not hidden
+            r["score"], r["passed"], r["error"] = None, False, repr(e)[:200]
+    (d / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8", newline="\n")
+    summary = json.loads((d / "summary_qwen_judge.json").read_text(encoding="utf-8"))
+    for key, m in summary["metrics"].items():
+        if key.endswith("/faithfulness"):
+            g = [r for r in rows if f"{r['category']}/{r['metric']}" == key]
+            scored = [r["score"] for r in g if r["score"] is not None]
+            m.update(n=len(g), errors=len(g) - len(scored), mean=round(sum(scored) / len(scored), 4) if scored else None,
+                     pass_rate=round(sum(r["passed"] for r in g) / len(g), 4))
+    (d / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
+    meta = json.loads((d / "run_qwen_judge.json").read_text(encoding="utf-8"))
+    meta["faithfulness_judge"] = judge
+    (d / "run.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"{run}: " + ", ".join(f"{k} pass {m['pass_rate']:.3f} (n={m['n']}, errors={m['errors']})" for k, m in summary["metrics"].items() if k.endswith("/faithfulness")))
+
+
+def sentences(run):
+    """--sentences RUN: diagnostic only (not the rate, not the gate). For every answer the whole-answer judge flagged, list the sentences
+    MiniCheck finds unsupported -> results/<run>/unsupported_sentences.json."""
+    from calibrate_judge import minicheck_sentences
+    d, judge, log, out = ROOT / "results" / run, CFG["faithfulness_judge"], logged(run), {}
+    for line in (d / "results.jsonl").read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        if r["metric"] != "faithfulness" or r["score"] != 0.0 or log[r["case_id"]][0]["refused"]:
+            continue
+        entry, ctx = log[r["case_id"]]
+        out[r["case_id"]] = [{"sentence": s, "supported": ok} for s, ok in minicheck_sentences(judge, {"context": ctx, "reference": entry["answer"]})]
+    (d / "unsupported_sentences.json").write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    for case, ss in out.items():
+        bad = [x["sentence"] for x in ss if not x["supported"]]
+        print(f"{case}: {len(bad)}/{len(ss)} sentences unsupported" + "".join(f"\n    - {b[:140]}" for b in bad))
+    print(f"{len(out)} flagged answers -> {d / 'unsupported_sentences.json'}")
 
 
 def test_rate():  # self-check: python -m pytest evals/hallucination.py
@@ -87,4 +124,5 @@ def test_rate():  # self-check: python -m pytest evals/hallucination.py
 
 
 if __name__ == "__main__":
-    minicheck_main() if "--minicheck" in sys.argv else main()
+    flag = sys.argv[1] if len(sys.argv) > 2 and sys.argv[1].startswith("--") else None
+    {"--rescore": rescore, "--sentences": sentences}[flag](sys.argv[2]) if flag else main()
