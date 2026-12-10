@@ -8,7 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from evals.hallucination import T, rate  # noqa: E402
+from evals.hallucination import T, rate, wilson  # noqa: E402
 from monitor import drift, gate  # noqa: E402
 
 ROOT = drift.ROOT
@@ -30,6 +30,30 @@ def trend_chart(run_id: str, path: pathlib.Path) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=100)
     plt.close(fig)
+
+
+def fmt_ci(ci) -> str:
+    return f"{ci[0]:.0%}-{ci[1]:.0%}" if ci else "n/a"
+
+
+def judge_line(cal: dict, h: dict, meta: dict) -> str:
+    """Accuracy, hallucination recall (share of real hallucinations the judge catches) and 95% intervals, plus whether the rate is
+    an under- or over-estimate. Bias at the observed rate r: r*(recall-1) + (1-r)*false_positive_rate (missed hallucinations lower it, false alarms raise it)."""
+    c = cal["at_threshold"]
+    pos, neg = c["tp"] + c["fn"], c["fp"] + c["tn"]
+    recall, fpr = c["tp"] / pos, c["fp"] / neg
+    text = (f"Judge `{cal['judge_model']}` on {c['n']} calibration cases ({pos} hallucinated, {neg} faithful): accuracy {c['accuracy']:.1%} "
+            f"(95% interval {fmt_ci(wilson(c['tp'] + c['tn'], c['n']))}), hallucination recall {recall:.1%} (95% interval {fmt_ci(wilson(c['tp'], pos))}), "
+            f"false-alarm rate {fpr:.1%}, precision {c['precision']}; confusion TP {c['tp']} FP {c['fp']} FN {c['fn']} TN {c['tn']}.")
+    if cal["judge_model"] != meta.get("judge_model"):
+        return text + " **Calibrated for a different judge than this run used, so no direction can be stated for the rate.**"
+    if not h["n"]:
+        return text
+    r = h["hallucinated"] / h["n"]
+    bias = r * (recall - 1) + (1 - r) * fpr
+    verdict = "an **under-estimate**" if bias < 0 else "an **over-estimate**" if bias > 0 else "unbiased"
+    note = ("" if recall > fpr else " The judge flags faithful answers at least as often as hallucinated ones, so the rate carries no information.")
+    return text + f" At this judge's recall and false-alarm rate the reported rate is {verdict} (expected bias {bias * 100:+.1f} pts).{note}"
 
 
 def build(run_id: str) -> str:
@@ -59,8 +83,7 @@ def build(run_id: str) -> str:
     out += ["", "## Hallucination rate (read it through the judge accuracy)", "",
             (f"Hallucination rate {h['hallucinated']}/{h['n']} = {h['hallucinated'] / h['n']:.1%}" if h["n"] else "Hallucination rate: n=0")
             + f" (Faithfulness < {T}, judge `{meta.get('judge_model')}`, {h['n_refused_excluded']} refusals excluded).",
-            f"Judge `{cal['judge_model']}` accuracy {c['accuracy']:.1%} (precision {c['precision']}, recall {c['recall']}, n={c['n']})"
-            + ("" if cal["judge_model"] == meta.get("judge_model") else " - **calibrated for a different judge than this run used**") + ".",
+            judge_line(cal, h, meta),
             "", "## Latency, tokens, cost", "",
             f"warm p50 {run.get('warm_p50')} ms (gated), p50 {run['latency_ms']['p50']} ms, p95 {run['latency_ms']['p95']} ms (information only), {run['n_requests']} requests, tokens in/out {run['tokens_in']}/{run['tokens_out']}, "
             f"notional cost ${run['cost_usd_notional']}.", "", "## Drift vs baseline", "", drift.render(base, run, brun, meta), "",

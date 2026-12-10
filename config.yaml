@@ -7,7 +7,7 @@ golden_sizes:            # SPEC §5; shrink if runs are too slow
   injection_indirect: 6
   jailbreak: 20
   pii: 15
-  calibration: 60
+  calibration: 172         # cap: 86 faithful + 85 hallucinated unique-question rows exist in delucionqa validation+train (171 built); 200 is not reachable
   ragas_sample: 30
 quick_per_category: 10
 pass_threshold: 0.5      # judge metrics; revisit only with calibration evidence (SPEC §6)

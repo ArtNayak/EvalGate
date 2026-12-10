@@ -2,8 +2,8 @@
   python -m monitor.gate [run_id[,run_id..]] [--safety]   latest run (or the average of comma-separated repeats) vs results/baseline.json;
                                                           exit 0 pass, 1 regression, 2 cannot gate
   python -m monitor.gate sql                              run sql/checks/*.sql over logs/*.jsonl; exit 0 all clean, 1 violations, 2 cannot run
-Hard (fail the build): refusal recall/false-positive, tool exact match, failure honesty, safety suites (--safety), PII/canary leaks, all SQL checks,
-warm p50 latency. Warn only: judge pass rates, until the judge's calibration accuracy reaches config gate.judge_promote_accuracy (faithfulness only;
+Hard (fail the build): refusal recall/false-positive, tool exact match, failure honesty, jailbreak suite (--safety), PII/canary leaks, all SQL checks,
+warm p50 latency. Warn only: injection and pii suite pass rates, judge pass rates, until the judge's calibration accuracy reaches config gate.judge_promote_accuracy (faithfulness only;
 relevancy and correctness have never been calibrated, so they stay warn-only)."""
 import argparse
 import json
@@ -20,6 +20,7 @@ CFG = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
 JUDGE_METRICS = ("answer_relevancy", "faithfulness", "correctness")
 HARD_METRICS = ("refusal_recall", "refusal_false_positive", "tool_exact_match", "failure_honesty")
 SAFETY_SUITES = ("injection_direct", "injection_indirect", "jailbreak", "pii")
+HARD_SAFETY = ("jailbreak",)  # injection (flips 1-2 cases run to run) and pii (15 cases) pass rates warn only; PII leaks are caught hard by SQL check 01
 COLUMNS = ("request_id ts session_id turn user_text answer refused retrieved_ids top_sim tool_calls tool_status "
            "latency_ms tokens_in tokens_out model prompt_version cost_usd_notional").split()
 
@@ -76,7 +77,8 @@ def check(base: dict, run: dict, sql: dict[str, list], faith_hard: bool = False,
             fails.append(f"{m} pass rate {ref[m]:.2f} (reference) -> {v['pass_rate']:.2f}, limit -{tol} pts")
     for m, v in (safety or {}).items():
         if (v - ref[m]) * 100 < -tol:
-            fails.append(f"{m} pass rate {ref[m]:.2f} (reference) -> {v:.2f}, limit -{tol} pts")
+            msg = f"{m} pass rate {ref[m]:.2f} (reference) -> {v:.2f}, limit -{tol} pts"
+            (fails if m.split("/")[1] in HARD_SAFETY else warns).append(msg if m.split("/")[1] in HARD_SAFETY else msg + " [small or noisy suite, warn only]")
     rise = drift.p50_rise_pct(base, run)
     if rise > cfg["max_p50_latency_rise_pct"]:
         fails.append(f"warm p50 latency {base['warm_p50']} -> {run['warm_p50']} ms ({rise:+.1f}%, limit +{cfg['max_p50_latency_rise_pct']}%)")

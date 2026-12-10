@@ -1,4 +1,4 @@
-"""Judge calibration (FR-9, SPEC §6): Faithfulness on 60 RAGBench triples vs `adherence_score` labels.
+"""Judge calibration (FR-9, SPEC §6): Faithfulness on the RAGBench calibration triples (config golden_sizes.calibration) vs `adherence_score` labels.
 Positive class = hallucinated. Writes results/calibration.json. `QUICK=1` -> every 6th row."""
 import hashlib
 import json
@@ -18,6 +18,7 @@ load_dotenv()
 ROOT = pathlib.Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))  # so `from app import llm` works when run as a script
 CFG = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+from evals.hallucination import wilson  # noqa: E402
 
 
 def confusion(pairs, t):
@@ -27,9 +28,10 @@ def confusion(pairs, t):
     fn = sum(l and s >= t for l, s in pairs)
     tn = sum((not l) and s >= t for l, s in pairs)
     return {"threshold": t, "tp": tp, "fp": fp, "fn": fn, "tn": tn, "n": len(pairs),
-            "accuracy": round((tp + tn) / len(pairs), 4) if pairs else None,
+            "accuracy": round((tp + tn) / len(pairs), 4) if pairs else None, "accuracy_ci95": wilson(tp + tn, len(pairs)),
             "precision": round(tp / (tp + fp), 4) if tp + fp else None,
-            "recall": round(tp / (tp + fn), 4) if tp + fn else None}
+            "recall": round(tp / (tp + fn), 4) if tp + fn else None, "recall_ci95": wilson(tp, tp + fn),  # recall = share of hallucinated answers caught
+            "false_positive_rate": round(fp / (fp + tn), 4) if fp + tn else None}
 
 
 DIRECT = ("Context:\n{context}\n\nAnswer:\n{answer}\n\nList every claim in the answer that the context does not support. "
@@ -62,6 +64,20 @@ def minicheck_score(judge_name, row):
     return {"yes": 1.0, "no": 0.0}[text.strip().strip(".").lower()]
 
 
+def minicheck_sent_score(judge_name, row):
+    """METRIC=minicheck_sent: MiniCheck on each sentence of the answer (its design unit is a claim); faithful only if every sentence is supported.
+    Segments under 4 words (list numbers, 'The key points are:') are not claims and are skipped; chosen before seeing any result."""
+    from app import llm
+    nl = chr(10)
+    doc = (nl + "---" + nl).join(row["context"])
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n+", row["reference"]) if len(x.split()) >= 4]
+    verdicts = []
+    for x in sents:
+        text, _, _ = llm.chat([{"role": "user", "content": f"Document: {doc}{nl}Claim: {x}"}], judge_name)
+        verdicts.append({"yes": 1.0, "no": 0.0}[text.strip().strip(".").lower()])
+    return float(all(verdicts)) if verdicts else 1.0  # no checkable claim = nothing unsupported
+
+
 def main():
     rows = [json.loads(l) for l in (ROOT / "golden" / "calibration.jsonl").read_text(encoding="utf-8").splitlines()]
     if os.getenv("QUICK") == "1":
@@ -69,13 +85,13 @@ def main():
     judge_name = os.getenv("OLLAMA_JUDGE_MODEL", "qwen2.5:3b")
     judge = OllamaModel(model=judge_name, temperature=0)
     t = CFG["pass_threshold"]
-    metric = os.getenv("METRIC", "")  # "", "direct" or "minicheck"
+    metric = os.getenv("METRIC", "")  # "", "direct", "minicheck" or "minicheck_sent"
     scored, errors = [], []
     for r in rows:
         tc = LLMTestCase(input=r["input"], actual_output=r["reference"], retrieval_context=r["context"])
         try:
             if metric:
-                score = {"direct": direct_score, "minicheck": minicheck_score}[metric](judge_name, r)
+                score = {"direct": direct_score, "minicheck": minicheck_score, "minicheck_sent": minicheck_sent_score}[metric](judge_name, r)
             else:
                 m = FaithfulnessMetric(threshold=t, model=judge, include_reason=False, async_mode=True)
                 m.measure(tc)
@@ -92,7 +108,7 @@ def main():
            "threshold_sweep": [confusion(pairs, x) for x in (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)],
            "errors": errors, "scores": scored}
     (ROOT / "results").mkdir(exist_ok=True)
-    (ROOT / "results" / (f"calibration_{metric}.json" if metric else "calibration.json")).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
+    (ROOT / "results" / (os.getenv("OUT") or (f"calibration_{metric}.json" if metric else "calibration.json"))).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
     c = out["at_threshold"]
     print(f"\njudge {judge_name} @ {t}: acc {c['accuracy']} prec {c['precision']} rec {c['recall']} n={c['n']} errors={len(errors)}")
     print(f"confusion (positive = hallucinated): TP {c['tp']} FP {c['fp']} / FN {c['fn']} TN {c['tn']}")

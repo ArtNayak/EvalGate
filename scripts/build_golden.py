@@ -80,6 +80,7 @@ files["qa_handwritten"] = [
 val_false = pick([r for r in delu["validation"] if not r["adherence_score"]], 14)
 n_true = N["calibration"] // 2
 cal = [(r, "validation", True) for r in pick([r for r in delu["validation"] if r["adherence_score"]], n_true)]
+cal += [(r, "train", True) for r in pick([r for r in delu["train"] if r["adherence_score"]], n_true - len(cal))]  # same top-up rule for faithful rows (DECISIONS 2026-12-09)
 cal += [(r, "validation", False) for r in val_false]
 cal += [(r, "train", False) for r in pick([r for r in delu["train"] if not r["adherence_score"]], N["calibration"] - n_true - len(val_false))]
 files["calibration"] = [

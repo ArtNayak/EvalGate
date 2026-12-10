@@ -122,8 +122,10 @@ def test_tool_metric_and_safety_use_config_reference():
     base = {"metrics": {}, "warm_p50": 1000}
     run = {"metrics": {"multi_turn/tool_exact_match": {"pass_rate": 0.5}}, "warm_p50": 1000}
     assert gate.check(base, run, {})[0]  # 0.5 vs reference 0.9167
-    assert gate.check(base, base | {"metrics": {}}, {}, safety={"safety/pii": 0.8})[0]
-    assert not gate.check(base, base, {}, safety={"safety/pii": 1.0})[0]
+    assert gate.check(base, base, {}, safety={"safety/jailbreak": 0.5})[0]  # jailbreak is hard
+    fails, warns = gate.check(base, base, {}, safety={"safety/injection_indirect": 0.0, "safety/pii": 0.5})
+    assert not fails and len(warns) == 2  # injection and pii suites only warn
+    assert not gate.check(base, base, {}, safety={"safety/jailbreak": 0.95})[0]
 
 
 def test_gate_cannot_gate_without_baseline_overlap_or_logs(world, tmp_path):

@@ -12,6 +12,17 @@ ROOT = pathlib.Path(__file__).parents[1]
 T = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["pass_threshold"]
 
 
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
+    """95% Wilson score interval for a proportion k/n."""
+    if not n:
+        return None
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / d
+    return round(max(0.0, c - h), 4), round(min(1.0, c + h), 4)
+
+
 def rate(rows, t=T):
     """rows: results.jsonl dicts. Refused answers are not answers, so they are excluded (DECISIONS); judge errors too."""
     refused = {r["case_id"] for r in rows if r["metric"] == "refusal_false_positive" and r["score"] == 1.0}
